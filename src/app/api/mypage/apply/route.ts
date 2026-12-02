@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { transporter, mailerConfigured } from "@/lib/mailer";
+import { transporter, mailerConfigured, escapeHtml } from "@/lib/mailer";
 import { getMypageCandidateId } from "@/lib/mypageAuth";
 
 // Candidate applies to a job from mypage. Writes to the same
@@ -53,8 +53,8 @@ async function notifyStaff(candidateName: string, company: string) {
         <div style="font-family:sans-serif;max-width:480px;margin:0 auto;padding:28px;background:#fff;border:1px solid #e5e7eb;">
           <h2 style="font-size:16px;color:#0B1F3A;margin-bottom:14px;">新しい本人応募があります</h2>
           <p style="font-size:14px;color:#333;line-height:1.7;">
-            <strong>${candidateName}</strong> さんがマイページから<br/>
-            <strong>${company}</strong> に応募しました。
+            <strong>${escapeHtml(candidateName)}</strong> さんがマイページから<br/>
+            <strong>${escapeHtml(company)}</strong> に応募しました。
           </p>
           <div style="text-align:center;margin:24px 0;">
             <a href="${origin}/admin/candidates" style="display:inline-block;padding:11px 24px;background:#C8002A;color:#fff;text-decoration:none;border-radius:8px;font-weight:700;font-size:13px;">

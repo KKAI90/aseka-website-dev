@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { signPasswordResetToken } from "@/lib/mypageAuth";
-import { transporter, mailerConfigured } from "@/lib/mailer";
+import { transporter, mailerConfigured, escapeHtml } from "@/lib/mailer";
 import { rateLimit } from "@/lib/rateLimit";
 
 // Always returns a generic success message regardless of whether the email
@@ -22,18 +22,22 @@ export async function POST(req: NextRequest) {
     const idNorm = String(email).trim().toLowerCase();
     const cand = await prisma.candidates.findFirst({
       where: { email: { equals: idNorm, mode: "insensitive" } },
-      select: { id: true, name: true, email: true },
+      select: { id: true, name: true, email: true, password_hash: true },
     });
 
     // Candidate not found — still respond OK (don't leak), just skip sending.
     if (!cand || !cand.email) return NextResponse.json(GENERIC_OK);
 
-    const token = signPasswordResetToken(cand.id);
-    // req.url reflects the internal proxied URL (e.g. http://localhost:3000)
-    // behind Nginx, not the public host — build the origin from headers instead.
-    const host = req.headers.get("x-forwarded-host") || req.headers.get("host") || new URL(req.url).host;
-    const proto = req.headers.get("x-forwarded-proto") || (host.includes("localhost") ? "http" : "https");
-    const origin = `${proto}://${host}`;
+    const token = signPasswordResetToken(cand.id, cand.password_hash);
+    // The origin comes from server config, never from request headers: Host /
+    // X-Forwarded-Host are client-controlled, so deriving the link from them lets anyone
+    // request a reset for a victim's email and have the genuine ASEKA mail point the victim
+    // (and the live reset token) at an attacker's domain.
+    const origin = (process.env.MYPAGE_BASE_URL || (process.env.NODE_ENV !== "production" ? "http://localhost:3000" : "")).replace(/\/+$/, "");
+    if (!origin) {
+      console.error("MYPAGE_BASE_URL not set — cannot build password reset link.");
+      return NextResponse.json(GENERIC_OK);
+    }
     const link = `${origin}/mypage/reset-password?token=${encodeURIComponent(token)}`;
 
     if (!mailerConfigured()) {
@@ -47,7 +51,7 @@ export async function POST(req: NextRequest) {
       subject: "【ASEKA】パスワード再設定 / Đặt lại mật khẩu",
       html: `
         <div style="font-family:sans-serif;max-width:520px;margin:0 auto;padding:32px;background:#fff;border:1px solid #e5e7eb;">
-          <h2 style="font-size:17px;color:#0B1F3A;margin-bottom:16px;">${cand.name} 様</h2>
+          <h2 style="font-size:17px;color:#0B1F3A;margin-bottom:16px;">${escapeHtml(cand.name)} 様</h2>
           <p style="font-size:14px;color:#333;line-height:1.7;">
             下記のボタンから新しいパスワードを設定してください（30分間有効）。<br/>
             <span style="font-size:12px;color:#6b7280;">Nhấn nút bên dưới để đặt mật khẩu mới (link có hiệu lực trong 30 phút).</span>

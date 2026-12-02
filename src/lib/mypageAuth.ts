@@ -1,4 +1,5 @@
 import jwt from "jsonwebtoken";
+import { createHmac, timingSafeEqual } from "crypto";
 import bcrypt from "bcryptjs";
 import type { NextRequest } from "next/server";
 
@@ -58,18 +59,39 @@ export async function verifyPassword(plain: string, hash: string): Promise<boole
 // that let someone in without ever touching a password, whereas this scopes the token to
 // ONE purpose only (set a new password) via the `purpose` claim, so a leaked/forwarded
 // reset link can't be replayed as a general login token.
-export function signPasswordResetToken(candidateId: string): string {
-  return jwt.sign({ candidateId, purpose: PASSWORD_RESET_PURPOSE }, SECRET, { expiresIn: PASSWORD_RESET_EXPIRES_IN });
+//
+// Single-use: the token embeds a fingerprint of the password_hash that was current when it
+// was issued. Setting a new password changes the hash, so the same link (and any other
+// outstanding one) stops working the moment it has been used. HMAC'd rather than a bare
+// hash so the JWT payload (readable by anyone holding the token) reveals nothing about the
+// bcrypt hash.
+export function passwordFingerprint(passwordHash: string | null | undefined): string {
+  return createHmac("sha256", SECRET).update(passwordHash ?? "").digest("hex").slice(0, 32);
 }
 
-export function verifyPasswordResetToken(token: string): { candidateId: string } | null {
+export function signPasswordResetToken(candidateId: string, currentPasswordHash: string | null | undefined): string {
+  return jwt.sign(
+    { candidateId, purpose: PASSWORD_RESET_PURPOSE, pwd: passwordFingerprint(currentPasswordHash) },
+    SECRET,
+    { expiresIn: PASSWORD_RESET_EXPIRES_IN },
+  );
+}
+
+export function verifyPasswordResetToken(token: string): { candidateId: string; pwd: string } | null {
   try {
-    const decoded = jwt.verify(token, SECRET) as { candidateId: string; purpose: string };
-    if (decoded.purpose !== PASSWORD_RESET_PURPOSE) return null;
-    return { candidateId: decoded.candidateId };
+    const decoded = jwt.verify(token, SECRET) as { candidateId: string; purpose: string; pwd?: string };
+    if (decoded.purpose !== PASSWORD_RESET_PURPOSE || typeof decoded.pwd !== "string") return null;
+    return { candidateId: decoded.candidateId, pwd: decoded.pwd };
   } catch {
     return null;
   }
+}
+
+// True while the candidate's password hasn't changed since the reset token was issued.
+export function resetTokenStillValid(tokenPwd: string, currentPasswordHash: string | null | undefined): boolean {
+  const a = Buffer.from(tokenPwd);
+  const b = Buffer.from(passwordFingerprint(currentPasswordHash));
+  return a.length === b.length && timingSafeEqual(a, b);
 }
 
 // Default first-login password: date of birth as DDMMYYYY.

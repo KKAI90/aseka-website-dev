@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { hashPassword, verifyPasswordResetToken, signMypageSessionToken } from "@/lib/mypageAuth";
+import { hashPassword, verifyPasswordResetToken, resetTokenStillValid, signMypageSessionToken } from "@/lib/mypageAuth";
 
 export async function POST(req: NextRequest) {
   try {
@@ -13,8 +13,14 @@ export async function POST(req: NextRequest) {
     const decoded = verifyPasswordResetToken(token);
     if (!decoded) return NextResponse.json({ error: "リンクが無効か期限切れです / Link không hợp lệ hoặc đã hết hạn" }, { status: 401 });
 
-    const cand = await prisma.candidates.findUnique({ where: { id: decoded.candidateId }, select: { id: true, name: true } });
+    const cand = await prisma.candidates.findUnique({ where: { id: decoded.candidateId }, select: { id: true, name: true, password_hash: true } });
     if (!cand) return NextResponse.json({ error: "アカウントが見つかりません / Không tìm thấy tài khoản" }, { status: 401 });
+
+    // Single-use: the password changed since this link was issued (it was already used, or
+    // the candidate set a password another way) — treat it the same as an expired link.
+    if (!resetTokenStillValid(decoded.pwd, cand.password_hash)) {
+      return NextResponse.json({ error: "リンクが無効か期限切れです / Link không hợp lệ hoặc đã hết hạn" }, { status: 401 });
+    }
 
     const hash = await hashPassword(String(newPassword));
     await prisma.candidates.update({ where: { id: cand.id }, data: { password_hash: hash } });

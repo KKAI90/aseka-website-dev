@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import nodemailer from "nodemailer";
+import { escapeHtml } from "@/lib/mailer";
 
 const SERVICE_LABELS: Record<string, string> = {
   brochure: "まずは資料だけ見てみたい",
@@ -52,32 +53,32 @@ export async function POST(req: NextRequest) {
             </tr>
             <tr>
               <td style="padding:10px 14px;color:#6b7280;font-weight:bold;">お名前</td>
-              <td style="padding:10px 14px;color:#0C1F2E;">${name}${furigana ? `（${furigana}）` : ""}</td>
+              <td style="padding:10px 14px;color:#0C1F2E;">${escapeHtml(name)}${furigana ? `（${escapeHtml(furigana)}）` : ""}</td>
             </tr>
             ${company ? `
             <tr style="background:#FAF7F2;">
               <td style="padding:10px 14px;color:#6b7280;font-weight:bold;">会社名</td>
-              <td style="padding:10px 14px;color:#0C1F2E;">${company}</td>
+              <td style="padding:10px 14px;color:#0C1F2E;">${escapeHtml(company)}</td>
             </tr>` : ""}
             <tr>
               <td style="padding:10px 14px;color:#6b7280;font-weight:bold;">メールアドレス</td>
-              <td style="padding:10px 14px;"><a href="mailto:${email}" style="color:#B8963E;">${email}</a></td>
+              <td style="padding:10px 14px;"><a href="mailto:${escapeHtml(email)}" style="color:#B8963E;">${escapeHtml(email)}</a></td>
             </tr>
             <tr style="background:#FAF7F2;">
               <td style="padding:10px 14px;color:#6b7280;font-weight:bold;">電話番号</td>
-              <td style="padding:10px 14px;color:#0C1F2E;">${phone || "-"}</td>
+              <td style="padding:10px 14px;color:#0C1F2E;">${escapeHtml(phone || "-")}</td>
             </tr>
             <tr>
               <td style="padding:10px 14px;color:#6b7280;font-weight:bold;">ご相談内容</td>
-              <td style="padding:10px 14px;color:#0C1F2E;">${SERVICE_LABELS[service] || service}</td>
+              <td style="padding:10px 14px;color:#0C1F2E;">${SERVICE_LABELS[service] || escapeHtml(service)}</td>
             </tr>
             <tr style="background:#FAF7F2;">
               <td style="padding:10px 14px;color:#6b7280;font-weight:bold;vertical-align:top;">メッセージ</td>
-              <td style="padding:10px 14px;color:#0C1F2E;white-space:pre-line;">${message}</td>
+              <td style="padding:10px 14px;color:#0C1F2E;white-space:pre-line;">${escapeHtml(message)}</td>
             </tr>
           </table>
           <p style="margin-top:24px;font-size:12px;color:#9ca3af;">
-            ※ このメールに返信すると ${email} 宛に送信されます。
+            ※ このメールに返信すると ${escapeHtml(email)} 宛に送信されます。
           </p>
         </div>
       `,
